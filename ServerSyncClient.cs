@@ -62,8 +62,17 @@ namespace RyzenQuietPro
         {
             _settings = settings;
             LastSyncedFileName = settings.ServerSyncLastFile ?? "";
+            LastSyncedRelPath = settings.ServerSyncLastRelPath ?? "";
             LastSyncedDirection = settings.ServerSyncLastDirection ?? "";
-            _http = new HttpClient
+            if (settings.ServerSyncLastTimestamp > 0)
+            {
+                try
+                {
+                    LastSyncedTime = DateTimeOffset.FromUnixTimeMilliseconds(settings.ServerSyncLastTimestamp).LocalDateTime;
+                }
+                catch { }
+            }
+            _http = new HttpClient(new HttpClientHandler { UseProxy = false })
             {
                 Timeout = TimeSpan.FromMilliseconds(4000)
             };
@@ -100,8 +109,23 @@ namespace RyzenQuietPro
         {
             lock (_lock)
             {
-                _settings.ServerSyncHost = host.Trim();
+                string cleanHost = host.Trim();
+                bool endpointChanged = !string.Equals(_settings.ServerSyncHost, cleanHost, StringComparison.OrdinalIgnoreCase)
+                    || _settings.ServerSyncPort != port;
+
+                _settings.ServerSyncHost = cleanHost;
                 _settings.ServerSyncPort = port;
+                if (endpointChanged)
+                {
+                    LastSyncedFileName = "";
+                    LastSyncedRelPath = "";
+                    LastSyncedDirection = "";
+                    LastSyncedTime = DateTime.MinValue;
+                    _settings.ServerSyncLastFile = "";
+                    _settings.ServerSyncLastRelPath = "";
+                    _settings.ServerSyncLastDirection = "";
+                    _settings.ServerSyncLastTimestamp = 0;
+                }
                 _settings.Save();
 
                 if (_settings.ServerSyncEnabled)
@@ -209,6 +233,40 @@ namespace RyzenQuietPro
                             IsDeleting = false;
                         }
 
+                        // Prefer authoritative server-provided last_file when available
+                        bool hasServerLastFile = false;
+                        if (root.TryGetProperty("last_file", out var lastFile) && lastFile.ValueKind == JsonValueKind.Object)
+                        {
+                            string lfName = lastFile.TryGetProperty("name", out var pLfName) ? pLfName.GetString() ?? "" : "";
+                            string lfRel = lastFile.TryGetProperty("rel_path", out var pLfRel) ? pLfRel.GetString() ?? "" : "";
+                            string lfDir = lastFile.TryGetProperty("direction", out var pLfDir) ? pLfDir.GetString() ?? "" : "";
+                            double lfTs = lastFile.TryGetProperty("timestamp", out var pLfTs) && pLfTs.ValueKind == JsonValueKind.Number
+                                ? pLfTs.GetDouble()
+                                : 0;
+
+                            if (!string.IsNullOrWhiteSpace(lfName))
+                            {
+                                hasServerLastFile = true;
+                                bool changed = LastSyncedFileName != lfName
+                                    || LastSyncedRelPath != lfRel
+                                    || (!string.IsNullOrWhiteSpace(lfDir) && LastSyncedDirection != lfDir);
+
+                                LastSyncedFileName = lfName;
+                                LastSyncedRelPath = lfRel;
+                                if (!string.IsNullOrWhiteSpace(lfDir)) LastSyncedDirection = lfDir;
+
+                                if (lfTs > 0)
+                                {
+                                    long tsMs = (long)Math.Round(lfTs * 1000.0);
+                                    LastSyncedTime = DateTimeOffset.FromUnixTimeMilliseconds(tsMs).LocalDateTime;
+                                }
+                                else if (changed)
+                                {
+                                    LastSyncedTime = DateTime.Now;
+                                }
+                            }
+                        }
+
                         if (root.TryGetProperty("current_file", out var curFile) && curFile.ValueKind == JsonValueKind.Object)
                         {
                             CurrentFileName = curFile.TryGetProperty("name", out var pName) ? pName.GetString() ?? "" : "";
@@ -218,12 +276,16 @@ namespace RyzenQuietPro
                             CurrentFilePercent = curFile.TryGetProperty("percent", out var pPct) ? (float)pPct.GetDouble() : 0f;
                             CurrentSpeedMbps = curFile.TryGetProperty("speed_mbps", out var pSpd) ? (float)pSpd.GetDouble() : 0f;
 
-                            if (!string.IsNullOrWhiteSpace(CurrentFileName) &&
-                                (Direction == "upload" || Direction == "download"))
+                            string curDir = curFile.TryGetProperty("direction", out var pCurDir) && pCurDir.ValueKind == JsonValueKind.String
+                                ? pCurDir.GetString() ?? Direction
+                                : Direction;
+
+                            if (!hasServerLastFile && !string.IsNullOrWhiteSpace(CurrentFileName) &&
+                                (curDir == "upload" || curDir == "download"))
                             {
                                 LastSyncedFileName = CurrentFileName;
                                 LastSyncedRelPath = CurrentFileRelPath;
-                                LastSyncedDirection = Direction;
+                                LastSyncedDirection = curDir;
                                 LastSyncedTime = DateTime.Now;
                             }
                         }
@@ -237,25 +299,21 @@ namespace RyzenQuietPro
                             CurrentSpeedMbps = 0f;
                         }
 
-                        // Support optional server-provided last_file / recent_file field if available
-                        if (root.TryGetProperty("last_file", out var lastFile) && lastFile.ValueKind == JsonValueKind.Object)
+                        if (!IsSyncing && !string.IsNullOrWhiteSpace(LastSyncedFileName))
                         {
-                            string lfName = lastFile.TryGetProperty("name", out var pLfName) ? pLfName.GetString() ?? "" : "";
-                            string lfDir = lastFile.TryGetProperty("direction", out var pLfDir) ? pLfDir.GetString() ?? "" : "";
-                            if (!string.IsNullOrWhiteSpace(lfName))
-                            {
-                                LastSyncedFileName = lfName;
-                                LastSyncedRelPath = lastFile.TryGetProperty("rel_path", out var pLfRel) ? pLfRel.GetString() ?? "" : "";
-                                if (!string.IsNullOrWhiteSpace(lfDir)) LastSyncedDirection = lfDir;
-                            }
-                        }
+                            long tsMs = LastSyncedTime != DateTime.MinValue
+                                ? new DateTimeOffset(LastSyncedTime).ToUnixTimeMilliseconds()
+                                : 0;
 
-                        if (prevSyncing && !IsSyncing && !string.IsNullOrWhiteSpace(LastSyncedFileName))
-                        {
-                            if (_settings.ServerSyncLastFile != LastSyncedFileName || _settings.ServerSyncLastDirection != LastSyncedDirection)
+                            if (_settings.ServerSyncLastFile != LastSyncedFileName ||
+                                _settings.ServerSyncLastRelPath != LastSyncedRelPath ||
+                                _settings.ServerSyncLastDirection != LastSyncedDirection ||
+                                _settings.ServerSyncLastTimestamp != tsMs)
                             {
                                 _settings.ServerSyncLastFile = LastSyncedFileName;
+                                _settings.ServerSyncLastRelPath = LastSyncedRelPath;
                                 _settings.ServerSyncLastDirection = LastSyncedDirection;
+                                _settings.ServerSyncLastTimestamp = tsMs;
                                 _settings.Save();
                             }
                         }

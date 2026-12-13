@@ -97,7 +97,9 @@ namespace RyzenQuietPro
         public string ServerSyncHost { get; set; } = "127.0.0.1";
         public int ServerSyncPort { get; set; } = 19888;
         public string ServerSyncLastFile { get; set; } = "";
+        public string ServerSyncLastRelPath { get; set; } = "";
         public string ServerSyncLastDirection { get; set; } = "";
+        public long ServerSyncLastTimestamp { get; set; } = 0;
 
         // Keyboard Layout Switcher (Punto Switcher mode)
         public bool LayoutSwitchEnabled { get; set; } = true;
