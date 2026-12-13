@@ -1,16 +1,19 @@
 <div align="center">
 
-# ⚡ RyzenQuiet PRO (v4.18)
-**Sleek, lightweight hardware HUD & power-plan optimizer for Windows with local LLM integration & smart VRAM cleanup (v4.18), floating quick translation window with in-place editing (v4.18), multi-monitor desktop icon layout manager, Punto Switcher in-place layout switcher, multi-stopwatch per-app process profiling with per-counter scaling, automated HDD awake schedule & keep-alive, enhanced multi-disk telemetry, modular fan monitoring, collapsible sections, seamless Windows Task Manager startup integration, start-minimized boot mode, and ServerSync exchange progress monitoring.**
+# ⚡ RyzenQuiet PRO (v4.19)
+**Sleek, lightweight hardware HUD & power-plan optimizer for Windows with a router-style per-process Network Traffic Monitor tab (v4.19), local LLM integration & smart VRAM cleanup (v4.18), floating quick translation window with in-place editing (v4.18), multi-monitor desktop icon layout manager, Punto Switcher in-place layout switcher, multi-stopwatch per-app process profiling with per-counter scaling, automated HDD awake schedule & keep-alive, enhanced multi-disk telemetry, modular fan monitoring, collapsible sections, seamless Windows Task Manager startup integration, start-minimized boot mode, and ServerSync exchange progress monitoring.**
 
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011%20(64--bit)-blue.svg)](#)
 [![.NET](https://img.shields.io/badge/.NET-8.0-purple.svg)](https://dotnet.microsoft.com/)
 [![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
-[![Release](https://img.shields.io/badge/Release-v4.18-orange.svg)](https://github.com/SaidAuita/RyzenQuietPro/releases)
+[![Release](https://img.shields.io/badge/Release-v4.19-orange.svg)](https://github.com/SaidAuita/RyzenQuietPro/releases)
 [![Telemetry](https://img.shields.io/badge/Telemetry-Zero%20%2F%20100%25%20Offline-brightgreen.svg)](#)
 
 <br/>
 
+<p align="center">
+  <img src="images/RyzenQuietPro-v4_19.png" alt="RyzenQuiet PRO v4.19 Router-Style Per-Process Network Traffic Monitor Tab" width="420" />
+</p>
 <p align="center">
   <img src="images/RyzenQuietPro-v4_18_1.png" alt="RyzenQuiet PRO v4.18 Translation Module, LLM Integration & Smart VRAM Cleanup HUD" width="370" />
   &nbsp;&nbsp;&nbsp;&nbsp;
@@ -229,6 +232,16 @@ All subsystem graphs share a synchronized 60-second historical canvas rendered w
 * **Screen OCR Integration (`📷 OCR`):** Integrated optical character recognition to instantly capture screen regions, extract printed text, and translate it with one click.
 * **Compact Settings Dialog Layout:** Split CPU Graph Scale options into 2 distinct rows to maintain clean aesthetics down to 320px width, permanently eliminating horizontal scrollbars, paired with quick expand/collapse buttons.
 
+### 18. 🌐 Router-Style Per-Process Network Traffic Monitor Tab (v4.19)
+<p align="center">
+  <img src="images/RyzenQuietPro-v4_19.png" alt="RyzenQuiet PRO v4.19 Network Traffic Monitor Tab" width="420" />
+</p>
+
+* **Dedicated Dashboard Tab (`📊 Monitor` | `🌐 Network`):** Integrated tab strip under the HUD header with a live download speed badge, completely toggleable via Settings, Tray menu, or `ShowNetworkTab` in `settings.json` (stops all network/ETW sampling when disabled).
+* **Internet Card:** Displays active network adapter, local IPv4, link speed, connection status badge, real-time `↓`/`↑` speeds, clickable `MB/s` ↔ `Mbps` unit switch, and a 3-minute area throughput chart with dynamic scale lines.
+* **Traffic Monitor Card:** Router-inspired antialiased **Donut Chart** + top-5 process breakdown (plus *Other processes*) showing app icons, live download/upload speeds, rolling-window traffic (`1 / 3 / 5 / 15 min`), speed vs. volume sorting, and active TCP/UDP connection count badges `(N)`.
+* **Zero-Dependency Kernel ETW + Elevated Service Relay:** Uses native `Microsoft-Windows-Kernel-Network` ETW in-process when running elevated or seamlessly relays per-PID TCP/UDP deltas via `RyzenQuiet.FanService` over Named Pipe when the main HUD runs as a standard user.
+
 ---
 
 ## ⌨️ Controls & Shortcuts
@@ -332,8 +345,8 @@ dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile
 <a name="русский"></a>
 <div align="center">
 
-# ⚡ RyzenQuiet PRO (v4.18) — Описание на русском
-**Стильный, легковесный аппаратный HUD-монитор и менеджер профилей питания для Windows с интеграцией локальных LLM и умной очисткой VRAM (v4.18), плавающим окном быстрого перевода со свободным редактированием текста (v4.18), менеджером расположения иконок рабочего стола для 3+ мониторов (v4.17), быстрой сменой раскладки выделенного текста (режим Punto Switcher, v4.16), мгновенным отключением CPB у процессоров AMD Ryzen, акустическим контролем и ограничением мощности видеокарт (GPU Power Limiting), мульти-секундомером с привязкой к приложениям и независимым масштабом графиков, автоматическим расписанием работы HDD без сна и защитой от остановки шпинделей, расширенным мониторингом накопителей с раскрытием процессов I/O, модульным мониторингом вентиляторов, компактным сворачиванием блоков, интеграцией с Диспетчером задач Windows, автостартом в трей и мониторингом сервера обмена ServerSync.**
+# ⚡ RyzenQuiet PRO (v4.19) — Описание на русском
+**Стильный, легковесный аппаратный HUD-монитор и менеджер профилей питания для Windows с вкладкой анализа сетевого трафика по процессам в стиле роутера (v4.19), интеграцией локальных LLM и умной очисткой VRAM (v4.18), плавающим окном быстрого перевода со свободным редактированием текста (v4.18), менеджером расположения иконок рабочего стола для 3+ мониторов (v4.17), быстрой сменой раскладки выделенного текста (режим Punto Switcher, v4.16), мгновенным отключением CPB у процессоров AMD Ryzen, акустическим контролем и ограничением мощности видеокарт (GPU Power Limiting), мульти-секундомером с привязкой к приложениям и независимым масштабом графиков, автоматическим расписанием работы HDD без сна и защитой от остановки шпинделей, расширенным мониторингом накопителей с раскрытием процессов I/O, модульным мониторингом вентиляторов, компактным сворачиванием блоков, интеграцией с Диспетчером задач Windows, автостартом в трей и мониторингом сервера обмена ServerSync.**
 
 </div>
 
@@ -506,6 +519,16 @@ dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile
 * **Плавающее окно быстрого перевода:** Единый экземпляр окна перевода со свободным редактированием текста (позиционирование курсора, свободный ввод, вставка, удаление), быстрыми кнопками переключения направлений (`[RU]`, `[EN]`) в заголовке и копированием в буфер без закрытия окна.
 * **Распознавание текста с экрана (`📷 OCR`):** Моментальный захват выбранной области экрана, извлечение печатного текста и автоперевод в один клик.
 * **Компактная компоновка окна настроек:** Разделение шкалы масштаба графиков CPU на две строки, полное устранение горизонтального скроллбара и компактные стрелки сворачивания всех карточек.
+
+### 18. 🌐 Вкладка анализа сетевого трафика по процессам (v4.19)
+<p align="center">
+  <img src="images/RyzenQuietPro-v4_19.png" alt="RyzenQuiet PRO v4.19 Вкладка анализа сетевого трафика по процессам" width="420" />
+</p>
+
+* **Вкладка `🌐 Сеть` в шапке дашборда:** Переключатель `📊 Монитор` | `🌐 Сеть` с индикатором текущей скорости загрузки; полностью отключается в настройках, меню трея или через `ShowNetworkTab` в `settings.json` (при отключении сбор сетевой статистики и ETW полностью останавливаются).
+* **Карточка «ИНТЕРНЕТ»:** Активный сетевой адаптер, IPv4, скорость линка, статус подключения, текущие скорости `↓`/`↑`, переключатель единиц `[МБ/с | Мбит/с]` и 3-минутный area-график с динамической шкалой.
+* **Карточка «МОНИТОР ТРАФИКА»:** Кольцевая диаграмма (Donut Chart) распределения трафика по процессам (Топ-5 + «Другие процессы») с иконками приложений, живой скоростью `↓`/`↑`, объёмом за окно (`1 / 3 / 5 / 15 мин`), сортировкой по скорости или объёму и счётчиком активных TCP/UDP соединений `(N)`.
+* **Нативный ETW-учёт и ретрансляция через FanService:** Использует встроенный перехват событий `Microsoft-Windows-Kernel-Network` (внутри процесса при правах администратора либо через уже запущенный `RyzenQuiet.FanService` по Named Pipe), не требует сторонних драйверов.
 
 ---
 

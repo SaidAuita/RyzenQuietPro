@@ -509,7 +509,54 @@ namespace RyzenQuietPro
             @"C:\Windows\System32"
         };
 
-        private static (string Name, Image? Icon, string Path) ResolveProcessDetails(int pid, string exeName)
+        private static readonly ConcurrentDictionary<int, string> _pidExeCache = new();
+
+        public static (string ExeName, string FriendlyName, Image? Icon, string Path) ResolveProcessByPid(int pid)
+        {
+            if (pid <= 0) return ("Idle", "System Idle", null, "");
+            if (pid == 4)
+            {
+                var sys = ResolveProcessDetails(4, "System");
+                return ("System", sys.Name, sys.Icon, sys.Path);
+            }
+
+            if (!_pidExeCache.TryGetValue(pid, out string? exeName) || string.IsNullOrEmpty(exeName))
+            {
+                string? fullPath = GetProcessPath(pid);
+                if (!string.IsNullOrEmpty(fullPath))
+                {
+                    exeName = Path.GetFileName(fullPath);
+                }
+                else
+                {
+                    try
+                    {
+                        using var p = Process.GetProcessById(pid);
+                        exeName = p.ProcessName + ".exe";
+                    }
+                    catch
+                    {
+                        exeName = "";
+                    }
+                }
+
+                if (!string.IsNullOrEmpty(exeName))
+                {
+                    if (_pidExeCache.Count > 2048) _pidExeCache.Clear();
+                    _pidExeCache[pid] = exeName;
+                }
+            }
+
+            if (string.IsNullOrEmpty(exeName))
+            {
+                return ($"PID {pid}", $"PID {pid}", null, "");
+            }
+
+            var details = ResolveProcessDetails(pid, exeName);
+            return (exeName, details.Name, details.Icon, details.Path);
+        }
+
+        internal static (string Name, Image? Icon, string Path) ResolveProcessDetails(int pid, string exeName)
         {
             if (string.IsNullOrEmpty(exeName)) return ("Unknown", null, "");
 

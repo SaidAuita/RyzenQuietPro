@@ -96,6 +96,8 @@ namespace RyzenQuietPro
         public bool ServerSyncEnabled { get; set; } = false;
         public string ServerSyncHost { get; set; } = "127.0.0.1";
         public int ServerSyncPort { get; set; } = 19888;
+        public string ServerSyncLastFile { get; set; } = "";
+        public string ServerSyncLastDirection { get; set; } = "";
 
         // Keyboard Layout Switcher (Punto Switcher mode)
         public bool LayoutSwitchEnabled { get; set; } = true;
@@ -107,6 +109,14 @@ namespace RyzenQuietPro
 
         // Desktop Icon Layout Manager (Multi-Monitor)
         public bool AutoRestoreDesktopIcons { get; set; } = false;
+
+        // Network Traffic Monitor Tab
+        public bool ShowNetworkTab { get; set; } = true;
+        public int ActiveDashboardTab { get; set; } = 0; // 0 = Monitor, 1 = Network
+        public int NetworkWindowMinutes { get; set; } = 3; // 1, 3, 5, 15
+        public bool NetworkShowMbps { get; set; } = false; // false = MB/s, true = Mbps
+        public int NetworkSortMode { get; set; } = 0; // 0 = Speed, 1 = Total traffic
+        public bool NetworkUseFanService { get; set; } = false; // Allow elevated FanService ETW relay
 
         public bool ShowGpuGraph { get; set; } = true;
         public bool ShowGpuTempLine { get; set; } = true;

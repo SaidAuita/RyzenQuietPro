@@ -40,6 +40,7 @@ namespace RyzenQuietPro
         private ToolStripMenuItem _startMinimizedMenuItem = null!;
         private ToolStripMenuItem _topProcessesMenuItem = null!;
         private ToolStripMenuItem _topVramProcessesMenuItem = null!;
+        private ToolStripMenuItem _networkTabMenuItem = null!;
         private ToolStripMenuItem? _showAllGpusMenuItem;
         private ToolStripMenuItem _metricMenu = null!;
         private ToolStripMenuItem _metricCpuItem = null!;
@@ -299,6 +300,18 @@ namespace RyzenQuietPro
             };
             _contextMenu.Items.Add(_topVramProcessesMenuItem);
 
+            _networkTabMenuItem = new ToolStripMenuItem(Loc.Get("NetworkModule"))
+            {
+                Checked = _settings.ShowNetworkTab
+            };
+            _networkTabMenuItem.Click += (s, e) => {
+                _settings.ShowNetworkTab = !_settings.ShowNetworkTab;
+                _settings.Save();
+                _dashboard?.SyncNetworkTabSetting();
+                UpdateContextMenuState();
+            };
+            _contextMenu.Items.Add(_networkTabMenuItem);
+
             if (_hardware.Gpu.GpuCount > 1)
             {
                 _showAllGpusMenuItem = new ToolStripMenuItem(Loc.Get("ShowAllGpus"))
@@ -424,6 +437,7 @@ namespace RyzenQuietPro
             if (_startMinimizedMenuItem != null) _startMinimizedMenuItem.Text = Loc.Get("StartMinimized");
             if (_topProcessesMenuItem != null) _topProcessesMenuItem.Text = Loc.Get("TopProcesses");
             if (_topVramProcessesMenuItem != null) _topVramProcessesMenuItem.Text = Loc.Get("VramProcesses");
+            if (_networkTabMenuItem != null) _networkTabMenuItem.Text = Loc.Get("NetworkModule");
             if (_showAllGpusMenuItem != null) _showAllGpusMenuItem.Text = Loc.Get("ShowAllGpus");
             if (_layoutSwitchRunItem != null) _layoutSwitchRunItem.Text = Loc.Get("LayoutSwitch_RunNow");
             if (_layoutSwitchToggleItem != null)
@@ -482,6 +496,7 @@ namespace RyzenQuietPro
 
             _topProcessesMenuItem.Checked = _settings.ShowTopProcesses;
             if (_topVramProcessesMenuItem != null) _topVramProcessesMenuItem.Checked = _settings.ShowTopVramProcesses;
+            if (_networkTabMenuItem != null) _networkTabMenuItem.Checked = _settings.ShowNetworkTab;
             if (_showAllGpusMenuItem != null)
             {
                 _showAllGpusMenuItem.Checked = _settings.ShowAllGpus;

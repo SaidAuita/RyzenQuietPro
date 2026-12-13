@@ -9,6 +9,7 @@ namespace RyzenQuietPro
         public RamMonitor Ram { get; }
         public GpuMonitor Gpu { get; }
         public DiskMonitor Disk { get; }
+        public NetworkMonitor Network { get; }
         public ProcessMonitor Processes { get; }
         public FanMonitorClient Fans { get; }
         public GpuTuningManager GpuTuning { get; }
@@ -46,8 +47,12 @@ namespace RyzenQuietPro
             Ram = new RamMonitor();
             Gpu = new GpuMonitor();
             Disk = new DiskMonitor();
+            Network = new NetworkMonitor();
+            Network.WindowMinutes = appSettings.NetworkWindowMinutes;
+            Network.SortMode = appSettings.NetworkSortMode;
             Processes = new ProcessMonitor();
             Fans = new FanMonitorClient();
+            Fans.NetDeltasReceived += Network.IngestExternalDeltas;
             GpuTuning = new GpuTuningManager(this, appSettings);
             Stopwatch = new StopwatchManager(appSettings);
             HddSchedule = new HddScheduleManager(appSettings, this);
@@ -83,6 +88,7 @@ namespace RyzenQuietPro
                 Ram.Sample();
                 Gpu.Sample();
                 Disk.Sample();
+                Network.Sample();
                 Processes.Sample();
                 Fans.Sample();
 
@@ -137,6 +143,7 @@ namespace RyzenQuietPro
             Cpu.Dispose();
             Gpu.Dispose();
             Disk.Dispose();
+            Network.Dispose();
             Processes.Dispose();
             Fans.Dispose();
             HddSchedule.Dispose();

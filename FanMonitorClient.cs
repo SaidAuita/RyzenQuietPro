@@ -100,6 +100,7 @@ namespace RyzenQuietPro
         private StreamWriter? _pipeWriter;
         private readonly System.Collections.Concurrent.ConcurrentQueue<string> _pendingCommands = new();
         private readonly System.Threading.SemaphoreSlim _writeLock = new(1, 1);
+        private volatile bool _netMonRequested;
 
         public FanPluginStatus Status { get; private set; } = FanPluginStatus.Disabled;
         public string StatusMessage { get; private set; } = string.Empty;
@@ -125,6 +126,7 @@ namespace RyzenQuietPro
 
         public event Action? FansUpdated;
         public event Action? StatusChanged;
+        public event Action<IReadOnlyList<(int Pid, long Rx, long Tx)>>? NetDeltasReceived;
 
         public IReadOnlyList<FanItem> Fans
         {
@@ -286,6 +288,16 @@ namespace RyzenQuietPro
             _ = SendCommandAsync("RESET_GPU_FAN");
         }
 
+        public void SetNetworkMonitoring(bool enabled)
+        {
+            if (_netMonRequested == enabled) return;
+            _netMonRequested = enabled;
+            if (IsRunning || _pipeWriter != null)
+            {
+                _ = SendCommandAsync(enabled ? "NET_MON:1" : "NET_MON:0");
+            }
+        }
+
         public void SetEnabled(bool enabled)
         {
             if (enabled)
@@ -356,6 +368,12 @@ namespace RyzenQuietPro
                     await _writeLock.WaitAsync(ct);
                     try
                     {
+                        if (_netMonRequested)
+                        {
+                            await writer.WriteLineAsync("NET_MON:1");
+                            await writer.FlushAsync();
+                        }
+
                         while (_pendingCommands.TryDequeue(out var pendingCmd))
                         {
                             await writer.WriteLineAsync(pendingCmd);
@@ -442,12 +460,20 @@ namespace RyzenQuietPro
             public int Rpm { get; set; }
         }
 
+        private class NetProcessDeltaDto
+        {
+            public int Pid { get; set; }
+            public long Rx { get; set; }
+            public long Tx { get; set; }
+        }
+
         private class FanSnapshotDto
         {
             public string? Status { get; set; }
             public DateTime Timestamp { get; set; }
             public float CpuPower { get; set; }
             public List<FanMetricDto>? Fans { get; set; }
+            public List<NetProcessDeltaDto>? NetProcs { get; set; }
         }
 
         private void ProcessSnapshotJson(string json)
@@ -460,6 +486,17 @@ namespace RyzenQuietPro
                 {
                     CpuPowerWatts = snapshot.CpuPower;
                 }
+
+                if (snapshot.NetProcs != null && snapshot.NetProcs.Count > 0)
+                {
+                    var deltas = new List<(int Pid, long Rx, long Tx)>(snapshot.NetProcs.Count);
+                    foreach (var np in snapshot.NetProcs)
+                    {
+                        deltas.Add((np.Pid, np.Rx, np.Tx));
+                    }
+                    NetDeltasReceived?.Invoke(deltas);
+                }
+
                 if (snapshot.Fans == null) return;
 
                 lock (_fansLock)

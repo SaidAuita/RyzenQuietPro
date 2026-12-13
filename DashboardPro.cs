@@ -59,6 +59,15 @@ namespace RyzenQuietPro
         private Label _btnDetach = null!;
         private Label _btnClose = null!;
 
+        // Tab Strip & Network Tab
+        private Panel _pnlTabBar = null!;
+        private Button _btnTabMonitor = null!;
+        private Button _btnTabNetwork = null!;
+        private string _tabMonitorLabel = "";
+        private string _tabNetworkLabel = "";
+        private NetworkTrafficPanel _pnlNetworkTab = null!;
+        private int _activeTab = 0; // 0 = Monitor, 1 = Network
+
         // Module Separators
         private static readonly Color StopwatchAccentColor = Color.FromArgb(245, 158, 11); // Amber/Gold
         private ModuleSeparator _sepStopwatch = null!;
@@ -197,8 +206,11 @@ namespace RyzenQuietPro
 
             _hardware.Processes.IsEnabled = _settings.ShowTopProcesses || (_settings.ShowDiskGraph && _settings.EnhancedDiskMode);
             _hardware.Processes.IsVramMonitoringEnabled = _settings.ShowTopVramProcesses;
+            _hardware.Network.SetEnabled(_settings.ShowNetworkTab);
+            _activeTab = _settings.ShowNetworkTab ? Math.Clamp(_settings.ActiveDashboardTab, 0, 1) : 0;
             _hardware.Fans.DemoMode = _settings.EnableFanDemo;
-            _hardware.Fans.SetEnabled(_settings.EnableFanAddon);
+            _hardware.Fans.SetEnabled(_settings.EnableFanAddon || (_settings.ShowNetworkTab && _settings.NetworkUseFanService));
+            _hardware.Fans.SetNetworkMonitoring(_settings.ShowNetworkTab);
             _hardware.Fans.FansUpdated += () => {
                 if (this.IsHandleCreated && !this.IsDisposed)
                 {
@@ -343,10 +355,11 @@ namespace RyzenQuietPro
         {
             bool separate = _settings.SeparateCpuGpuControl;
             int headerH = (int)Math.Round(36 * scale);
+            int tabBarH = _settings.ShowNetworkTab ? (int)Math.Round(28 * scale) : 0;
             int footerH = (int)Math.Round((separate ? 78 : 44) * scale);
             int baseGraphH = (int)Math.Round(50 * scale);
 
-            int totalH = headerH + footerH + (int)Math.Round(8 * scale);
+            int totalH = headerH + tabBarH + footerH + (int)Math.Round(8 * scale);
 
             var visibleSw = _hardware.Stopwatch.Items.Where(i => i.Profile.IsVisible).ToList();
             int swCount = visibleSw.Count;
@@ -505,6 +518,9 @@ namespace RyzenQuietPro
             if (_btnPin != null) _btnPin.Font = new Font("Segoe UI", (float)Math.Max(5.5, Math.Round(11f * scale, 1)));
             if (_btnDetach != null) _btnDetach.Font = new Font("Segoe UI", (float)Math.Max(5.5, Math.Round(12f * scale, 1)), FontStyle.Bold);
             if (_btnClose != null) _btnClose.Font = new Font("Segoe UI", (float)Math.Max(5.5, Math.Round(10.5f * scale, 1)), FontStyle.Bold);
+
+            if (_btnTabMonitor != null) _btnTabMonitor.Font = new Font("Segoe UI", (float)Math.Max(5.2, Math.Round(8.2f * scale, 1)), FontStyle.Bold);
+            if (_btnTabNetwork != null) _btnTabNetwork.Font = new Font("Segoe UI", (float)Math.Max(5.2, Math.Round(8.2f * scale, 1)), FontStyle.Bold);
 
             if (_lblStopwatch != null) _lblStopwatch.Font = new Font("Segoe UI", (float)Math.Max(5.5, Math.Round(9.5f * scale, 1)), FontStyle.Bold);
             if (_lblStopwatchSub != null) _lblStopwatchSub.Font = new Font("Segoe UI", (float)Math.Max(4.8, Math.Round(8.0f * scale, 1)));
@@ -675,6 +691,51 @@ namespace RyzenQuietPro
             };
             _btnClose.Click += (s, e) => this.Hide();
             _headerPanel.Controls.Add(_btnClose);
+
+            // 1.5. Dashboard Tab Bar (Monitor | Network)
+            _pnlTabBar = new Panel
+            {
+                BackColor = Color.FromArgb(16, 16, 20),
+                Visible = _settings.ShowNetworkTab
+            };
+            _pnlTabBar.Paint += (s, e) =>
+            {
+                using var p = new Pen(Color.FromArgb(36, 40, 52), 1f);
+                e.Graphics.DrawLine(p, 0, _pnlTabBar.Height - 1, _pnlTabBar.Width, _pnlTabBar.Height - 1);
+            };
+            this.Controls.Add(_pnlTabBar);
+
+            _btnTabMonitor = new Button
+            {
+                Text = "",
+                FlatStyle = FlatStyle.Flat,
+                Cursor = Cursors.Hand,
+                Padding = Padding.Empty,
+                UseMnemonic = false
+            };
+            _btnTabMonitor.FlatAppearance.BorderSize = 0;
+            _btnTabMonitor.Click += (s, e) => SwitchDashboardTab(0);
+            _btnTabMonitor.Paint += (s, e) => DrawTabButton(_btnTabMonitor, e.Graphics, _tabMonitorLabel, _activeTab == 0);
+            _pnlTabBar.Controls.Add(_btnTabMonitor);
+
+            _btnTabNetwork = new Button
+            {
+                Text = "",
+                FlatStyle = FlatStyle.Flat,
+                Cursor = Cursors.Hand,
+                Padding = Padding.Empty,
+                UseMnemonic = false
+            };
+            _btnTabNetwork.FlatAppearance.BorderSize = 0;
+            _btnTabNetwork.Click += (s, e) => SwitchDashboardTab(1);
+            _btnTabNetwork.Paint += (s, e) => DrawTabButton(_btnTabNetwork, e.Graphics, _tabNetworkLabel, _activeTab == 1);
+            _pnlTabBar.Controls.Add(_btnTabNetwork);
+
+            _pnlNetworkTab = new NetworkTrafficPanel(_hardware, _settings, _toolTip, OnEnableNetworkEtwRequested)
+            {
+                Visible = _settings.ShowNetworkTab && _activeTab == 1
+            };
+            this.Controls.Add(_pnlNetworkTab);
 
             // 2. Metric Labels & Panels (Graphs)
             Color cpuColor = _isQuietMode ? Color.FromArgb(80, 220, 140) : Color.FromArgb(250, 180, 80);
@@ -1264,9 +1325,50 @@ namespace RyzenQuietPro
             _lblResizeGrip.Size = new Size(gripSize, gripSize);
             _lblResizeGrip.Location = new Point(w - gripSize - 2, footerH - gripSize - 2);
 
-            // 3. Middle Area: Dynamic Graph Sections
-            int topY = headerH + (int)Math.Round(2 * scale);
+            // 2.5. Tab Bar Layout (when Network tab is enabled)
+            int tabBarH = 0;
+            if (_settings.ShowNetworkTab && _pnlTabBar != null)
+            {
+                tabBarH = (int)Math.Round(28 * scale);
+                _pnlTabBar.Visible = true;
+                _pnlTabBar.Location = new Point(0, headerH);
+                _pnlTabBar.Size = new Size(w, tabBarH);
+
+                int tabMonitorW = (int)Math.Round(contentW * 0.42);
+                int tabH = tabBarH - 1;
+                _btnTabMonitor.Location = new Point(marginX, 0);
+                _btnTabMonitor.Size = new Size(tabMonitorW, tabH);
+                _btnTabNetwork.Location = new Point(marginX + tabMonitorW, 0);
+                _btnTabNetwork.Size = new Size(contentW - tabMonitorW, tabH);
+                UpdateTabBarAppearance();
+            }
+            else if (_pnlTabBar != null)
+            {
+                _pnlTabBar.Visible = false;
+                if (_activeTab != 0) _activeTab = 0;
+            }
+
+            // 3. Middle Area: Dynamic Graph Sections or Network Tab
+            int topY = headerH + tabBarH + (int)Math.Round(2 * scale);
             int availableH = Math.Max((int)Math.Round(150 * scale), (footerY - (int)Math.Round(8 * scale)) - topY);
+
+            if (_settings.ShowNetworkTab && _activeTab == 1)
+            {
+                HideAllMonitorControls();
+                if (_pnlNetworkTab != null)
+                {
+                    _pnlNetworkTab.UiScale = scale;
+                    _pnlNetworkTab.Visible = true;
+                    _pnlNetworkTab.Location = new Point(marginX, topY + (int)Math.Round(4 * scale));
+                    _pnlNetworkTab.Size = new Size(contentW, Math.Max(120, availableH - (int)Math.Round(2 * scale)));
+                    _pnlNetworkTab.Invalidate();
+                }
+                return;
+            }
+            else if (_pnlNetworkTab != null)
+            {
+                _pnlNetworkTab.Visible = false;
+            }
 
             bool showCpu = _settings.ShowCpuGraph || _settings.ShowCpuCores || _settings.ShowTopProcesses;
             bool showRam = _settings.ShowRamGraph;
@@ -1959,7 +2061,8 @@ namespace RyzenQuietPro
                 _settingsForm = new SettingsForm(_hardware, _settings, () => {
                     ApplyUiScale(true);
                     _hardware.Fans.DemoMode = _settings.EnableFanDemo;
-                    _hardware.Fans.SetEnabled(_settings.EnableFanAddon);
+                    _hardware.Fans.SetEnabled(_settings.EnableFanAddon || (_settings.ShowNetworkTab && _settings.NetworkUseFanService));
+                    SyncNetworkTabSetting();
                     _hardware.Stopwatch.SyncWithSettings(_settings);
                     RebuildStopwatchControls();
                     LayoutComponents();
@@ -3496,6 +3599,7 @@ namespace RyzenQuietPro
             UpdateStopwatchUI();
             UpdateStopwatchSubHeader();
             if (_btnTranslateTrans != null) _btnTranslateTrans.Text = "🌐 " + Loc.Get("Translate_BtnShort");
+            UpdateTabBarAppearance();
             UpdateTranslateUI();
             UpdateMetricsUI();
             LayoutComponents();
@@ -3812,6 +3916,14 @@ namespace RyzenQuietPro
             if (_pnlFansGraph.Visible) _pnlFansGraph.Invalidate();
             if (_pnlServerSync.Visible) _pnlServerSync.Invalidate();
             if (_pnlTranslate.Visible) _pnlTranslate.Invalidate();
+            if (_settings.ShowNetworkTab)
+            {
+                UpdateNetworkTabBadge();
+                if (_pnlNetworkTab != null && _pnlNetworkTab.Visible)
+                {
+                    _pnlNetworkTab.Invalidate();
+                }
+            }
         }
 
         private void DrawGraphInternal(Graphics g, Panel pnl, IReadOnlyList<float> history, Color strokeColor, Color topFill, float maxPercent = 100f)
@@ -5193,6 +5305,138 @@ namespace RyzenQuietPro
             this.Invalidate();
         }
 
+        public void SyncNetworkTabSetting()
+        {
+            _hardware.Network.SetEnabled(_settings.ShowNetworkTab);
+            _hardware.Fans.SetEnabled(_settings.EnableFanAddon || (_settings.ShowNetworkTab && _settings.NetworkUseFanService));
+            _hardware.Fans.SetNetworkMonitoring(_settings.ShowNetworkTab);
+            if (!_settings.ShowNetworkTab)
+            {
+                _activeTab = 0;
+                _settings.ActiveDashboardTab = 0;
+            }
+            _settingsForm?.UpdateNetworkTabCheckbox();
+            LayoutComponents();
+            this.Invalidate();
+        }
+
+        private void SwitchDashboardTab(int tabIndex)
+        {
+            if (!_settings.ShowNetworkTab) tabIndex = 0;
+            tabIndex = Math.Clamp(tabIndex, 0, 1);
+            if (_activeTab == tabIndex) return;
+            _activeTab = tabIndex;
+            _settings.ActiveDashboardTab = tabIndex;
+            _settings.Save();
+            LayoutComponents();
+            this.Invalidate(true);
+        }
+
+        private void UpdateTabBarAppearance()
+        {
+            if (_btnTabMonitor == null || _btnTabNetwork == null) return;
+            _tabMonitorLabel = "📊 " + Loc.Get("TabMonitor");
+            UpdateNetworkTabBadge();
+
+            Color activeFg = Color.FromArgb(240, 244, 250);
+            Color activeBg = Color.FromArgb(24, 28, 38);
+            Color inactiveFg = Color.FromArgb(145, 155, 175);
+            Color inactiveBg = Color.FromArgb(16, 16, 20);
+
+            _btnTabMonitor.ForeColor = _activeTab == 0 ? activeFg : inactiveFg;
+            _btnTabMonitor.BackColor = _activeTab == 0 ? activeBg : inactiveBg;
+            _btnTabNetwork.ForeColor = _activeTab == 1 ? activeFg : inactiveFg;
+            _btnTabNetwork.BackColor = _activeTab == 1 ? activeBg : inactiveBg;
+            _btnTabMonitor.Invalidate();
+            _btnTabNetwork.Invalidate();
+        }
+
+        private void UpdateNetworkTabBadge()
+        {
+            if (_btnTabNetwork == null) return;
+            double dl = _hardware.Network.CurrentDownloadBytesPerSec;
+            string baseText = "🌐 " + Loc.Get("TabNetwork");
+            string nextText = dl >= 10_240
+                ? $"{baseText} · ↓ {NetworkMonitor.FormatSpeed(dl, _settings.NetworkShowMbps)}"
+                : baseText;
+            if (_tabNetworkLabel != nextText)
+            {
+                _tabNetworkLabel = nextText;
+                _btnTabNetwork.Invalidate();
+            }
+        }
+
+        private static void DrawTabButton(Button btn, Graphics g, string label, bool isActive)
+        {
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+            TextRenderer.DrawText(
+                g,
+                label ?? string.Empty,
+                btn.Font,
+                new Rectangle(2, 0, Math.Max(10, btn.Width - 4), btn.Height - 2),
+                btn.ForeColor,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+
+            if (isActive)
+            {
+                using var brush = new SolidBrush(Color.FromArgb(56, 189, 248));
+                g.FillRectangle(brush, 8, btn.Height - 2, Math.Max(10, btn.Width - 16), 2);
+            }
+        }
+
+        private void OnEnableNetworkEtwRequested()
+        {
+            if (FanMonitorClient.IsPluginInstalled)
+            {
+                _settings.NetworkUseFanService = true;
+                _settings.Save();
+                _hardware.Fans.SetEnabled(true);
+                _hardware.Fans.SetNetworkMonitoring(true);
+                _pnlNetworkTab?.Invalidate();
+                return;
+            }
+
+            try
+            {
+                string? exePath = Environment.ProcessPath;
+                if (!string.IsNullOrEmpty(exePath))
+                {
+                    var psi = new ProcessStartInfo
+                    {
+                        FileName = exePath,
+                        UseShellExecute = true,
+                        Verb = "runas"
+                    };
+                    Process.Start(psi);
+                    Application.Exit();
+                }
+            }
+            catch (Exception ex)
+            {
+                Logger.Log($"Admin elevation cancelled or failed: {ex.Message}");
+            }
+        }
+
+        private void HideAllMonitorControls()
+        {
+            Control?[] controls =
+            {
+                _sepStopwatch, _lblStopwatch, _lblStopwatchSub, _btnSwDashboardAdd, _pnlStopwatch,
+                _sepCpu, _lblCpu, _lblCpuSub, _pnlCpuGraph, _pnlCoresMatrix, _btnCpuProcessesExpand, _pnlTopProcesses,
+                _sepRam, _lblRam, _lblRamSub, _pnlRamGraph,
+                _sepGpu, _lblGpu, _pnlGpuSub, _chkShowAllGpus, _pnlGpuGraph,
+                _sepVram, _lblVram, _lblVramSub, _btnVramProcessesExpand, _pnlTopVramProcesses, _pnlVramGraph,
+                _sepDisk, _lblDisk, _lblDiskSub, _btnDiskExpand, _lblHddStatus, _pnlDiskLegend, _pnlDiskGraph,
+                _sepFans, _lblFans, _lblFansSub, _pnlFansGraph,
+                _sepServerSync, _lblServerSync, _lblServerSyncSub, _pnlServerSync,
+                _sepTranslate, _lblTranslate, _lblTranslateSub, _pnlTranslate
+            };
+            foreach (var c in controls)
+            {
+                if (c != null && c.Visible) c.Visible = false;
+            }
+        }
+
         public void SyncTopVramProcessesSetting()
         {
             if (_btnVramProcessesExpand != null)
@@ -5753,9 +5997,25 @@ namespace RyzenQuietPro
                 _lblServerSyncSub.ForeColor = ss.PeerConnected ? Color.FromArgb(52, 211, 153) : Color.FromArgb(180, 180, 190);
             }
 
-            if (_pnlServerSync != null && _pnlServerSync.Visible)
+            if (_pnlServerSync != null)
             {
-                _pnlServerSync.Invalidate();
+                if (!ss.IsOnline)
+                    _toolTip.SetToolTip(_pnlServerSync, null);
+                else if (!ss.IsSyncing && !string.IsNullOrEmpty(ss.LastSyncedFileName))
+                {
+                    string dirText = ss.LastSyncedDirection == "upload" ? Loc.Get("ServerSync_Upload") : Loc.Get("ServerSync_Download");
+                    string arrow = ss.LastSyncedDirection == "upload" ? "↑" : "↓";
+                    string path = !string.IsNullOrEmpty(ss.LastSyncedRelPath) ? ss.LastSyncedRelPath : ss.LastSyncedFileName;
+                    string timePart = ss.LastSyncedTime != DateTime.MinValue ? $" ({ss.LastSyncedTime:HH:mm:ss})" : "";
+                    _toolTip.SetToolTip(_pnlServerSync, $"{arrow} {dirText}: {path}{timePart}");
+                }
+                else
+                    _toolTip.SetToolTip(_pnlServerSync, null);
+
+                if (_pnlServerSync.Visible)
+                {
+                    _pnlServerSync.Invalidate();
+                }
             }
         }
 
@@ -5807,16 +6067,44 @@ namespace RyzenQuietPro
 
             if (!ss.IsSyncing)
             {
-                using var fontOk = new Font("Segoe UI", (float)Math.Max(5.5, Math.Round(8.5f * scale, 1)), FontStyle.Bold);
+                using var fontFile = new Font("Segoe UI", (float)Math.Max(5.5, Math.Round(8.5f * scale, 1)), FontStyle.Bold);
                 using var fontSub = new Font("Segoe UI", (float)Math.Max(5.0, Math.Round(7.2f * scale, 1)), FontStyle.Regular);
 
-                string syncText = $"✓ {Loc.Get("ServerSync_Synced")}";
-                string peerInfo = !string.IsNullOrEmpty(ss.PeerName)
-                    ? $"{_settings.ServerSyncHost}:{_settings.ServerSyncPort} ↔ {ss.PeerName}"
-                    : (ss.PeerConnected ? $"{_settings.ServerSyncHost}:{_settings.ServerSyncPort}" : $"{_settings.ServerSyncHost}:{_settings.ServerSyncPort} (Ожидание соединения)");
+                int idlePadX = (int)Math.Round(12 * scale);
+                int idleRow1Y = (int)Math.Round(8 * scale);
+                int idleRow2Y = (int)Math.Round(30 * scale);
+                int maxRowW = Math.Max(40, w - (idlePadX * 2));
 
-                TextRenderer.DrawText(g, syncText, fontOk, new Point(14, (int)Math.Round(8 * scale)), Color.FromArgb(52, 211, 153), TextFormatFlags.NoPadding);
-                TextRenderer.DrawText(g, peerInfo, fontSub, new Point(14, (int)Math.Round(28 * scale)), Color.FromArgb(160, 160, 175), TextFormatFlags.NoPadding);
+                if (!string.IsNullOrWhiteSpace(ss.LastSyncedFileName))
+                {
+                    bool isUpload = ss.LastSyncedDirection == "upload";
+                    string arrow = isUpload ? "↑" : "↓";
+                    Color arrowColor = isUpload ? Color.FromArgb(56, 189, 248) : Color.FromArgb(52, 211, 153);
+
+                    Size arrowSz = TextRenderer.MeasureText(g, arrow + " ", fontFile, Size.Empty, TextFormatFlags.NoPadding);
+                    TextRenderer.DrawText(g, arrow, fontFile, new Point(idlePadX, idleRow1Y), arrowColor, TextFormatFlags.NoPadding);
+
+                    var fileRect = new Rectangle(idlePadX + arrowSz.Width, idleRow1Y, Math.Max(20, maxRowW - arrowSz.Width), (int)Math.Round(20 * scale));
+                    TextRenderer.DrawText(g, ss.LastSyncedFileName, fontFile, fileRect, Color.FromArgb(226, 232, 240),
+                        TextFormatFlags.Left | TextFormatFlags.Top | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
+                }
+                else
+                {
+                    var noFileRect = new Rectangle(idlePadX, idleRow1Y, maxRowW, (int)Math.Round(20 * scale));
+                    TextRenderer.DrawText(g, "• " + Loc.Get("ServerSync_NoRecentFile"), fontFile, noFileRect, Color.FromArgb(148, 163, 184),
+                        TextFormatFlags.Left | TextFormatFlags.Top | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
+                }
+
+                string timeSuffix = ss.LastSyncedTime != DateTime.MinValue ? $" • {ss.LastSyncedTime:HH:mm:ss}" : "";
+                string peerInfo = !string.IsNullOrEmpty(ss.PeerName)
+                    ? $"{_settings.ServerSyncHost}:{_settings.ServerSyncPort} ↔ {ss.PeerName}{timeSuffix}"
+                    : (ss.PeerConnected
+                        ? $"{_settings.ServerSyncHost}:{_settings.ServerSyncPort}{timeSuffix}"
+                        : $"{_settings.ServerSyncHost}:{_settings.ServerSyncPort} (Ожидание соединения)");
+
+                var peerRect = new Rectangle(idlePadX, idleRow2Y, maxRowW, (int)Math.Round(18 * scale));
+                TextRenderer.DrawText(g, peerInfo, fontSub, peerRect, Color.FromArgb(160, 160, 175),
+                    TextFormatFlags.Left | TextFormatFlags.Top | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
                 return;
             }
 

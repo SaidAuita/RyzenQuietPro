@@ -112,6 +112,7 @@ namespace RyzenQuietPro
         private readonly List<Panel> _allCards = new();
 
         // Translate & LLM Controls
+        private CheckBox _chkNetworkTab = null!;
         private CheckBox _chkTranslateModule = null!;
         private Label _lblSecTranslate = null!;
         private CheckBox _chkTranslateEnable = null!;
@@ -603,7 +604,7 @@ namespace RyzenQuietPro
             // ================= 2. GRAPHS & MODULES CARD =================
             // Single vertical column (1 row per item) - spacious and slender
             int baseOff = 56;
-            int cardGraphsH = multiGpu ? 552 + baseOff + 26 : 522 + baseOff + 26;
+            int cardGraphsH = multiGpu ? 552 + baseOff + 52 : 522 + baseOff + 52;
             var cardGraphs = CreateCard(cardX, curY, cardW, cardGraphsH);
             _pnlBody.Controls.Add(cardGraphs);
 
@@ -942,6 +943,14 @@ namespace RyzenQuietPro
             cardGraphs.Controls.Add(_chkTranslateModule);
             nextY += chkGap;
 
+            _chkNetworkTab = CreateCheckbox(Loc.Get("NetworkModule"), chkX, nextY, _settings.ShowNetworkTab, v => {
+                _settings.ShowNetworkTab = v;
+                _settings.Save();
+                _onSettingsUpdated?.Invoke();
+            });
+            cardGraphs.Controls.Add(_chkNetworkTab);
+            nextY += chkGap;
+
             // Reset/All button
             _btnResetGraphs = new Button
             {
@@ -969,6 +978,7 @@ namespace RyzenQuietPro
                 _chkVramGraph.Checked = true;
                 _chkFanGraph.Checked = true;
                 _chkTranslateModule.Checked = true;
+                _chkNetworkTab.Checked = true;
                 if (_chkShowAllGpus != null) _chkShowAllGpus.Checked = true;
                 _settings.ShowCpuGraph = true;
                 _settings.ShowCpuCores = true;
@@ -982,6 +992,7 @@ namespace RyzenQuietPro
                 _settings.ShowVramGraph = true;
                 _settings.ShowFanGraph = true;
                 _settings.ShowTranslateModule = true;
+                _settings.ShowNetworkTab = true;
                 _settings.EnableFanAddon = true;
                 _settings.FanVisualMode = 0;
                 _settings.FanScalePercent = 100;
@@ -3569,6 +3580,8 @@ namespace RyzenQuietPro
             if (_toolTip != null && _btnFanSelect != null) _toolTip.SetToolTip(_btnFanSelect, Loc.Get("FanSelectionTitle"));
             if (_toolTip != null && _btnFanFolder != null) _toolTip.SetToolTip(_btnFanFolder, Loc.Get("FanPluginFolder"));
             if (_chkShowAllGpus != null) _chkShowAllGpus.Text = Loc.Get("ShowAllGpus");
+            if (_chkTranslateModule != null) _chkTranslateModule.Text = Loc.Get("Translate_Module");
+            if (_chkNetworkTab != null) _chkNetworkTab.Text = Loc.Get("NetworkModule");
 
             _btnResetGraphs.Text = "⚡ " + Loc.Get("ShowAllGraphs");
             if (_lblCpuScaleTitle != null) _lblCpuScaleTitle.Text = Loc.Get("CpuGraphScaleTitle");
@@ -4035,6 +4048,14 @@ namespace RyzenQuietPro
             if (_chkTopVramProcesses != null && _chkTopVramProcesses.Checked != _settings.ShowTopVramProcesses)
             {
                 _chkTopVramProcesses.Checked = _settings.ShowTopVramProcesses;
+            }
+        }
+
+        public void UpdateNetworkTabCheckbox()
+        {
+            if (_chkNetworkTab != null && _chkNetworkTab.Checked != _settings.ShowNetworkTab)
+            {
+                _chkNetworkTab.Checked = _settings.ShowNetworkTab;
             }
         }
         private void SaveServerSyncConfig()

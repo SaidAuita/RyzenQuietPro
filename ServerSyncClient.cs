@@ -41,6 +41,12 @@ namespace RyzenQuietPro
         public float OverallPercent { get; private set; }
         public int EtaSeconds { get; private set; }
 
+        // Last synced file tracking
+        public string LastSyncedFileName { get; private set; } = "";
+        public string LastSyncedRelPath { get; private set; } = "";
+        public string LastSyncedDirection { get; private set; } = ""; // upload or download
+        public DateTime LastSyncedTime { get; private set; } = DateTime.MinValue;
+
         // Deletion status tracking
         public bool IsDeleting { get; private set; }
         public string LastDeletedName { get; private set; } = "";
@@ -55,6 +61,8 @@ namespace RyzenQuietPro
         public ServerSyncClient(AppSettings settings)
         {
             _settings = settings;
+            LastSyncedFileName = settings.ServerSyncLastFile ?? "";
+            LastSyncedDirection = settings.ServerSyncLastDirection ?? "";
             _http = new HttpClient
             {
                 Timeout = TimeSpan.FromMilliseconds(4000)
@@ -209,6 +217,15 @@ namespace RyzenQuietPro
                             CurrentTotalBytes = curFile.TryGetProperty("total_bytes", out var pTot) ? pTot.GetInt64() : 0;
                             CurrentFilePercent = curFile.TryGetProperty("percent", out var pPct) ? (float)pPct.GetDouble() : 0f;
                             CurrentSpeedMbps = curFile.TryGetProperty("speed_mbps", out var pSpd) ? (float)pSpd.GetDouble() : 0f;
+
+                            if (!string.IsNullOrWhiteSpace(CurrentFileName) &&
+                                (Direction == "upload" || Direction == "download"))
+                            {
+                                LastSyncedFileName = CurrentFileName;
+                                LastSyncedRelPath = CurrentFileRelPath;
+                                LastSyncedDirection = Direction;
+                                LastSyncedTime = DateTime.Now;
+                            }
                         }
                         else
                         {
@@ -218,6 +235,29 @@ namespace RyzenQuietPro
                             CurrentTotalBytes = 0;
                             CurrentFilePercent = 0f;
                             CurrentSpeedMbps = 0f;
+                        }
+
+                        // Support optional server-provided last_file / recent_file field if available
+                        if (root.TryGetProperty("last_file", out var lastFile) && lastFile.ValueKind == JsonValueKind.Object)
+                        {
+                            string lfName = lastFile.TryGetProperty("name", out var pLfName) ? pLfName.GetString() ?? "" : "";
+                            string lfDir = lastFile.TryGetProperty("direction", out var pLfDir) ? pLfDir.GetString() ?? "" : "";
+                            if (!string.IsNullOrWhiteSpace(lfName))
+                            {
+                                LastSyncedFileName = lfName;
+                                LastSyncedRelPath = lastFile.TryGetProperty("rel_path", out var pLfRel) ? pLfRel.GetString() ?? "" : "";
+                                if (!string.IsNullOrWhiteSpace(lfDir)) LastSyncedDirection = lfDir;
+                            }
+                        }
+
+                        if (prevSyncing && !IsSyncing && !string.IsNullOrWhiteSpace(LastSyncedFileName))
+                        {
+                            if (_settings.ServerSyncLastFile != LastSyncedFileName || _settings.ServerSyncLastDirection != LastSyncedDirection)
+                            {
+                                _settings.ServerSyncLastFile = LastSyncedFileName;
+                                _settings.ServerSyncLastDirection = LastSyncedDirection;
+                                _settings.Save();
+                            }
                         }
 
                         if (root.TryGetProperty("overall", out var ovr) && ovr.ValueKind == JsonValueKind.Object)

@@ -9,9 +9,17 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using LibreHardwareMonitor.Hardware;
+using RyzenQuietPro;
 
 namespace RyzenQuiet.FanService
 {
+    public class NetProcessDeltaDto
+    {
+        public int Pid { get; set; }
+        public long Rx { get; set; }
+        public long Tx { get; set; }
+    }
+
     public class FanMetricItem
     {
         public string Id { get; set; } = string.Empty;
@@ -27,6 +35,7 @@ namespace RyzenQuiet.FanService
         public DateTime Timestamp { get; set; } = DateTime.UtcNow;
         public float CpuPower { get; set; } = 0f;
         public List<FanMetricItem> Fans { get; set; } = new();
+        public List<NetProcessDeltaDto>? NetProcs { get; set; }
     }
 
     internal class Program
@@ -39,6 +48,9 @@ namespace RyzenQuiet.FanService
         private static readonly CancellationTokenSource _cts = new();
         private static readonly List<IControl> _appliedGpuControls = new();
         private static readonly object _gpuControlLock = new();
+        private static readonly object _netEtwLock = new();
+        private static NetworkEtwCollector? _netEtw;
+        private static volatile bool _netMonEnabled = false;
 
         private static readonly string LogFile = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -289,6 +301,11 @@ namespace RyzenQuiet.FanService
                                 {
                                     ResetGpuFanSoftware();
                                 }
+                                else if (line.StartsWith("NET_MON:", StringComparison.OrdinalIgnoreCase))
+                                {
+                                    string part = line.Substring("NET_MON:".Length).Trim();
+                                    SetNetworkMonitoring(part == "1" || part.Equals("true", StringComparison.OrdinalIgnoreCase));
+                                }
                                 else if (line.StartsWith("TEST_GPU_FAN", StringComparison.OrdinalIgnoreCase))
                                 {
                                     _ = Task.Run(async () =>
@@ -347,6 +364,7 @@ namespace RyzenQuiet.FanService
                     }
 
                     Log("Client disconnected.");
+                    SetNetworkMonitoring(false);
                     clientCts.Cancel();
                 }
                 catch (OperationCanceledException)
@@ -396,7 +414,68 @@ namespace RyzenQuiet.FanService
                 Log($"CollectFanSnapshot error: {ex.Message}");
             }
 
+            if (_netMonEnabled)
+            {
+                try
+                {
+                    Dictionary<int, (long Rx, long Tx)>? deltas = null;
+                    lock (_netEtwLock)
+                    {
+                        if (_netEtw != null && _netEtw.IsRunning)
+                        {
+                            deltas = _netEtw.ConsumeDeltas();
+                        }
+                    }
+
+                    if (deltas != null && deltas.Count > 0)
+                    {
+                        var list = new List<NetProcessDeltaDto>(deltas.Count);
+                        foreach (var kvp in deltas)
+                        {
+                            if (kvp.Value.Rx > 0 || kvp.Value.Tx > 0)
+                            {
+                                list.Add(new NetProcessDeltaDto { Pid = kvp.Key, Rx = kvp.Value.Rx, Tx = kvp.Value.Tx });
+                            }
+                        }
+                        if (list.Count > 0) snapshot.NetProcs = list;
+                    }
+                }
+                catch (Exception netEx)
+                {
+                    Log($"CollectFanSnapshot net error: {netEx.Message}");
+                }
+            }
+
             return snapshot;
+        }
+
+        private static void SetNetworkMonitoring(bool enabled)
+        {
+            lock (_netEtwLock)
+            {
+                _netMonEnabled = enabled;
+                if (enabled)
+                {
+                    if (_netEtw == null)
+                    {
+                        _netEtw = new NetworkEtwCollector("RyzenQuietPro_FanNetTrace");
+                    }
+                    if (!_netEtw.IsRunning)
+                    {
+                        bool ok = _netEtw.Start();
+                        Log($"[NET_MON] ETW collector started: {ok} (err={_netEtw.LastError})");
+                    }
+                }
+                else
+                {
+                    if (_netEtw != null)
+                    {
+                        _netEtw.Dispose();
+                        _netEtw = null;
+                        Log("[NET_MON] ETW collector stopped.");
+                    }
+                }
+            }
         }
 
         private static void UpdateHardwareTree(IHardware hardware)
@@ -595,6 +674,7 @@ namespace RyzenQuiet.FanService
         {
             try
             {
+                SetNetworkMonitoring(false);
                 ResetGpuFanSoftware();
                 _computer?.Close();
                 _computer = null;
